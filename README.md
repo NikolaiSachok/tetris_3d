@@ -68,4 +68,4 @@ Layer Cake).
 - `Sources/MetaGame` — profile, stats, leaderboards, achievements (persisted to `~/Library/Application Support/Tetris3D/profile.json`)
 - `Sources/Tetris3D` — app: Metal renderer, scene/animation, SwiftUI HUD & menus, `Audio/` synth engine, `Badges/` 3D badge renderer;
   `Stage.swift` blends box, camera and light between 2D and 3D, `AnyGame.swift` wraps whichever game is playing
-- `scripts/make_icon.swift` — regenerates the app icon source image
+- `scripts/make_icon.swift` — builds `Resources/AppIcon.icns` from the square artwork in `Resources/IconArtwork.png`
