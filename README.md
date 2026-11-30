@@ -7,12 +7,12 @@ achievements with 3D badges, stats and local leaderboards.
 ## Build & run
 
 ```sh
-./scripts/build_app.sh      # builds build/Tetris3D.app (universal release)
+./scripts/build_app.sh      # builds build/Tetris3D.app (Apple silicon release)
 open build/Tetris3D.app
 swift test                  # rules, scoring, modes, meta-game
 ```
 
-Requires macOS 14+ and Xcode (Swift 6). Shaders are compiled at runtime, so the offline Metal toolchain is not needed.
+Requires an Apple silicon Mac with macOS 14+ and Xcode (Swift 6). Shaders are compiled at runtime, so the offline Metal toolchain is not needed.
 
 ## Versioning & release
 
@@ -23,7 +23,7 @@ Requires macOS 14+ and Xcode (Swift 6). Shaders are compiled at runtime, so the 
 - The main menu shows both (`V1.0.0 · BUILD 3`).
 
 ```sh
-./scripts/build_app.sh   # universal app, Developer ID signed when available
+./scripts/build_app.sh   # Apple silicon app, Developer ID signed when available
 ./scripts/make_dmg.sh    # build/Tetris3D-<version>-<build>.dmg, notarized and stapled
 ```
 

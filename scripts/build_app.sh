@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds a universal (Apple Silicon + Intel) release binary and wraps it in build/Tetris3D.app,
+# Builds an Apple silicon release binary and wraps it in build/Tetris3D.app,
 # stamped with the version from VERSION and the git commit count as the build number.
 # Signs with the first "Developer ID Application" identity in the keychain (hardened runtime, ready for
 # notarization), or ad-hoc when none is available. Override with SIGN_IDENTITY="..." or SIGN_IDENTITY=-.
@@ -7,7 +7,7 @@ set -euo pipefail
 
 root="${0:A:h:h}"
 app="$root/build/Tetris3D.app"
-arch_flags=(--arch arm64 --arch x86_64)
+arch_flags=(--arch arm64)
 
 swift build -c release "${arch_flags[@]}" --package-path "$root" >&2
 bin="$(swift build -c release "${arch_flags[@]}" --package-path "$root" --show-bin-path)"

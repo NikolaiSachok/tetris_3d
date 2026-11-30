@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Packages build/Tetris3D.app into a signed, notarized and stapled build/Tetris3D-<version>-<build>.dmg that opens
-# cleanly on any Mac running macOS 14+.
+# cleanly on any Apple silicon Mac running macOS 14+.
 #
 # One-time setup (stores notarization credentials in the keychain; use an app-specific password
 # from https://account.apple.com):
