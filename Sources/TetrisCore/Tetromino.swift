@@ -1,14 +1,16 @@
-/// A board coordinate. `y` grows upward; row 0 is the floor.
+/// A board coordinate. `y` grows upward; row 0 is the floor. `z` is the depth of the 3D pit (0 on the 2D board).
 public struct Cell: Hashable, Sendable {
     public var x: Int
     public var y: Int
+    public var z: Int
 
-    public init(_ x: Int, _ y: Int) {
+    public init(_ x: Int, _ y: Int, _ z: Int = 0) {
         self.x = x
         self.y = y
+        self.z = z
     }
 
-    static func + (a: Cell, b: Cell) -> Cell { Cell(a.x + b.x, a.y + b.y) }
+    static func + (a: Cell, b: Cell) -> Cell { Cell(a.x + b.x, a.y + b.y, a.z + b.z) }
 }
 
 public enum PieceKind: Int, CaseIterable, Sendable {

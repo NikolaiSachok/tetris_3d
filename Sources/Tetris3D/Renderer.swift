@@ -9,7 +9,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private static let hdrFormat = MTLPixelFormat.rgba16Float
     private static let shadowMapSize = 2048
     private static let framesInFlight = 3
-    private static let maxInstances = 1024
+    private static let maxInstances = 2048
 
     private let controller: GameController
     private let device: MTLDevice
@@ -167,6 +167,9 @@ final class Renderer: NSObject, MTKViewDelegate {
     @objc private func step(_ link: CADisplayLink) {
         let target = link.targetTimestamp
         frameDelta = lastTargetTimestamp.map { Float(min(target - $0, 1.0 / 20)) } ?? 0
+        #if DEBUG
+        frameDelta *= DebugLaunch.timeScale
+        #endif
         lastTargetTimestamp = target
         view?.draw()
     }
@@ -207,45 +210,19 @@ final class Renderer: NSObject, MTKViewDelegate {
         for level in bloomDown.dropLast() {
             bloomUp.append(texture(Renderer.hdrFormat, level.width, level.height, usage: [.shaderRead, .shaderWrite]))
         }
+    }
 
-        controller.updateLayout(project: { [camera = camera(for: size)] world in
-            let clip = camera.viewProj * SIMD4(world, 1)
+    /// Re-projects the HUD anchors, which move with the stage and the window size.
+    private func updateLayout(stage: Stage, size: CGSize, bounds: CGSize) {
+        let camera = stage.camera(aspect: Float(size.width / max(size.height, 1)))
+        let scale = bounds.width > 0 ? Float(size.width / bounds.width) : 2
+        controller.updateLayout { hud in
+            let clip = camera.viewProj * SIMD4(stage.world(hud: hud), 1)
             let ndc = SIMD2(clip.x, clip.y) / clip.w
-            let scale = view.bounds.width > 0 ? Float(size.width / view.bounds.width) : 2
             return CGPoint(x: CGFloat((ndc.x * 0.5 + 0.5) * Float(size.width) / scale),
                            y: CGFloat((0.5 - ndc.y * 0.5) * Float(size.height) / scale))
-        })
+        }
     }
-
-    // MARK: - Camera & light
-
-    private struct Camera {
-        var eye: SIMD3<Float>
-        var viewProj: float4x4
-        var right: SIMD3<Float>
-        var up: SIMD3<Float>
-    }
-
-    private func camera(for size: CGSize, shake: SIMD3<Float> = .zero) -> Camera {
-        let aspect = Float(size.width / max(size.height, 1))
-        let fovY: Float = 30 * .pi / 180
-        let halfTan = tan(fovY / 2)
-        let distance = max(12.9 / halfTan, 14.4 / (halfTan * aspect))
-        let target = SIMD3<Float>(0, -0.6, 0) + shake
-        let eye = target + normalize(SIMD3<Float>(0, 0.17, 1)) * distance
-        let view = float4x4.lookAt(eye: eye, target: target, up: [0, 1, 0])
-        let projection = float4x4.perspective(fovY: fovY, aspect: aspect, near: 1, far: distance + 80)
-        let right = SIMD3(view.columns.0.x, view.columns.1.x, view.columns.2.x)
-        let up = SIMD3(view.columns.0.y, view.columns.1.y, view.columns.2.y)
-        return Camera(eye: eye, viewProj: projection * view, right: right, up: up)
-    }
-
-    private static let lightDirection = normalize(SIMD3<Float>(-0.5, 0.72, 0.62))
-
-    private static let lightViewProj: float4x4 = {
-        let view = float4x4.lookAt(eye: lightDirection * 40, target: .zero, up: [0, 1, 0])
-        return float4x4.orthographic(left: -17, right: 17, bottom: -17, top: 17, near: 15, far: 70) * view
-    }()
 
     // MARK: - Frame
 
@@ -263,7 +240,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         commandBuffer.addCompletedHandler { _ in semaphore.signal() }
 
         let scene = controller.scene
-        let (opaque, ghost) = scene.buildInstances(game: controller.game, ghostStyle: controller.ghostStyle)
+        let (opaque, casters, ghost) = scene.buildInstances(game: controller.game, ghostStyle: controller.ghostStyle)
         let particles = scene.particles.gpuParticles()
         let instanceBuffer = instanceBuffers[frameIndex]
         let particleBuffer = particleBuffers[frameIndex]
@@ -277,12 +254,14 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
 
         let size = view.drawableSize
-        let camera = camera(for: size, shake: scene.shakeOffset)
+        let stage = scene.stage
+        updateLayout(stage: stage, size: size, bounds: view.bounds.size)
+        let camera = stage.camera(aspect: Float(size.width / max(size.height, 1)), shake: scene.shakeOffset)
         var frame = FrameUniforms(
             viewProj: camera.viewProj,
-            lightViewProj: Renderer.lightViewProj,
+            lightViewProj: stage.lightViewProj,
             cameraPos: SIMD4(camera.eye, scene.time),
-            lightDir: SIMD4(Renderer.lightDirection, 3.2),
+            lightDir: SIMD4(stage.lightDirection, stage.lightIntensity),
             accent: SIMD4(scene.accent, scene.danger),
             viewport: SIMD4(Float(size.width), Float(size.height), scene.flash, 0),
             cameraRight: SIMD4(camera.right, 0),
@@ -305,7 +284,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(cubeVertices, offset: 0, index: 0)
             encoder.setVertexBuffer(instanceBuffer, offset: 0, index: 1)
             encoder.setVertexBytes(&frame, length: MemoryLayout<FrameUniforms>.stride, index: 2)
-            drawCubes(encoder, count: opaqueCount, first: 0)
+            drawCubes(encoder, count: min(casters, opaqueCount), first: 0)
             encoder.endEncoding()
         }
 
@@ -342,11 +321,13 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setDepthStencilState(depthWrite)
             encoder.setCullMode(.back)
             encoder.setFrontFacing(.counterClockwise)
-            for (pipeline, mesh, kind) in [(floorPipeline, floor, Int32(1)), (panelPipeline, panel, Int32(0))] {
-                var kind = kind
+            let surfaces = [(floorPipeline, floor, stage.floor)] + stage.walls(band: scene.depthBand).map { (panelPipeline, panel, $0) }
+            for (pipeline, mesh, surface) in surfaces {
+                var surface = surface
                 encoder.setRenderPipelineState(pipeline)
                 encoder.setVertexBuffer(mesh.vertices, offset: 0, index: 0)
-                encoder.setFragmentBytes(&kind, length: MemoryLayout<Int32>.stride, index: 1)
+                encoder.setVertexBytes(&surface, length: MemoryLayout<Surface>.stride, index: 3)
+                encoder.setFragmentBytes(&surface, length: MemoryLayout<Surface>.stride, index: 1)
                 encoder.drawIndexedPrimitives(type: .triangle, indexCount: 6, indexType: .uint16,
                                               indexBuffer: mesh.indices, indexBufferOffset: 0)
             }

@@ -4,7 +4,7 @@ import SwiftUI
 
 @main
 struct Tetris3DApp: App {
-    @State private var controller = GameController(profile: ProfileModel(store: Tetris3DApp.profileStore))
+    @State private var controller = GameController(profile: Tetris3DApp.makeProfile())
 
     init() {
         // Lets `swift run` behave like a bundled app (Dock icon, key focus).
@@ -33,11 +33,13 @@ struct Tetris3DApp: App {
 }
 
 extension Tetris3DApp {
-    static var profileStore: ProfileStore {
+    @MainActor
+    static func makeProfile() -> ProfileModel {
         #if DEBUG
-        if let store = DebugLaunch.profileStore { return store }
+        return DebugLaunch.prepare(ProfileModel(store: DebugLaunch.profileStore ?? .standard))
+        #else
+        return ProfileModel(store: .standard)
         #endif
-        return .standard
     }
 }
 

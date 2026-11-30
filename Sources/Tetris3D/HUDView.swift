@@ -37,18 +37,22 @@ private struct GameHUD: View {
 
     var body: some View {
         let u = unit
+        let dimension = controller.hud.ruleset.dimension
         ZStack {
-            Caption("HOLD", size: u * 0.5).position(layout.hold)
+            if dimension == .two { Caption("HOLD", size: u * 0.5).position(layout.hold) }
             Caption("NEXT", size: u * 0.5).position(layout.next)
             StatsPanel(controller: controller, unit: u)
                 .position(x: layout.stats.x, y: layout.stats.y + u * 3.6)
             if controller.profile.settings.showControls {
-                ControlsHint(rotation: controller.profile.settings.rotation, unit: u)
-                    .position(x: layout.controls.x, y: layout.controls.y - u * 1.7)
+                ControlsHint(dimension: dimension, rotation: controller.profile.settings.rotation, unit: u)
+                    .position(x: layout.controls.x, y: layout.controls.y - u * (dimension == .two ? 1.7 : 1.9))
             }
             CalloutLayer(feedback: controller.feedback, anchor: layout.callout, boardCenter: layout.boardCenter, unit: u)
             CountdownLayer(step: controller.countdownStep, anchor: layout.boardCenter, unit: u)
         }
+        // Appears once the box has finished transforming, with the game it frames.
+        .opacity(controller.isStaging ? 0 : 1)
+        .animation(.easeOut(duration: 0.3), value: controller.isStaging)
         .allowsHitTesting(false)
     }
 }
@@ -60,21 +64,23 @@ private struct StatsPanel: View {
 
     var body: some View {
         let hud = controller.hud
-        let best = controller.profile.profile.leaderboard(hud.mode).best
+        let best = controller.profile.profile.leaderboard(hud.ruleset).best
+        let flat = hud.ruleset.dimension == .two
+        let lines = flat ? "LINES" : "LAYERS"
         let u = unit
         VStack(spacing: u * 0.9) {
-            Caption(hud.mode.title, size: u * 0.36, opacity: 0.35)
+            Caption(flat ? hud.mode.title : "3D \(hud.mode.title)", size: u * 0.36, opacity: 0.35)
             switch hud.mode {
             case .marathon:
                 stat("SCORE", hud.score.formatted(), large: true)
                 HStack(spacing: u * 1.2) {
                     stat("LEVEL", "\(hud.level)")
-                    stat("LINES", "\(hud.lines)")
+                    stat(lines, "\(hud.lines)")
                 }
                 stat("BEST", max(best?.score ?? 0, hud.score).formatted())
             case .sprint:
                 stat("TIME", clock(hud.centiseconds), large: true, animated: false)
-                stat("LINES LEFT", "\(hud.linesRemaining ?? 0)")
+                stat("\(lines) LEFT", "\(hud.linesRemaining ?? 0)")
                 stat("BEST", best.map { Format.time($0.time) } ?? "—")
             case .ultra:
                 let remaining = hud.remainingCentiseconds ?? 0
@@ -89,7 +95,7 @@ private struct StatsPanel: View {
             case .zen:
                 stat("SCORE", hud.score.formatted(), large: true)
                 HStack(spacing: u * 1.2) {
-                    stat("LINES", "\(hud.lines)")
+                    stat(lines, "\(hud.lines)")
                     stat("TIME", Format.minutes(Double(hud.centiseconds) / 100), animated: false)
                 }
             }
@@ -117,16 +123,24 @@ private struct StatsPanel: View {
 }
 
 private struct ControlsHint: View {
+    let dimension: GameDimension
     let rotation: RotationDirection
     let unit: CGFloat
 
     var body: some View {
         let u = unit
-        let rows: [(String, String)] = [
-            ("← →", "Move"), ("↓", "Soft drop"), ("Space", "Hard drop"),
-            ("↑ / X", "Rotate \(rotation.title.lowercased())"), ("Z", "Rotate \(rotation.opposite.title.lowercased())"),
-            ("C / ⇧", "Hold"), ("P / Esc", "Pause"),
-        ]
+        let rows: [(String, String)] = switch dimension {
+        case .two: [
+                ("← →", "Move"), ("↓", "Soft drop"), ("Space", "Hard drop"),
+                ("↑ / X", "Rotate \(rotation.title.lowercased())"),
+                ("Z", "Rotate \(rotation.opposite.title.lowercased())"),
+                ("C / ⇧", "Hold"), ("P / Esc", "Pause"),
+            ]
+        case .three: [
+                ("← → ↑ ↓", "Move"), ("Space", "Drop"), ("Q", "Tip forward"), ("W", "Roll sideways"),
+                ("E", "Spin"), ("⇧ + Q W E", "Turn back"), ("P / Esc", "Pause"),
+            ]
+        }
         Grid(alignment: .leading, horizontalSpacing: u * 0.4, verticalSpacing: u * 0.14) {
             ForEach(rows, id: \.0) { key, action in
                 GridRow {

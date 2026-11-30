@@ -13,16 +13,22 @@ struct MenuScreen: View {
             RadialGradient(colors: [.black.opacity(page == .main ? 0.55 : 0.7), .black.opacity(page == .main ? 0.15 : 0.45)],
                            center: .center, startRadius: 0, endRadius: unit * 22)
                 .onTapGesture { if page != .main { controller.back() } }
-            switch page {
-            case .main: MainMenu(controller: controller, unit: unit)
-            case .play: ModeSelect(controller: controller, unit: unit)
-            case .leaderboards: LeaderboardPage(controller: controller, unit: unit)
-            case .achievements: AchievementsPage(profile: controller.profile.profile, unit: unit)
-            case .stats: StatsPage(stats: controller.profile.profile.stats, unit: unit)
-            case .settings: SettingsPage(controller: controller, unit: unit)
+            .opacity(controller.isStaging ? 0.3 : 1)
+            Group {
+                switch page {
+                case .main: MainMenu(controller: controller, unit: unit)
+                case .play: ModeSelect(controller: controller, unit: unit)
+                case .leaderboards: LeaderboardPage(controller: controller, unit: unit)
+                case .achievements: AchievementsPage(profile: controller.profile.profile, unit: unit)
+                case .stats: StatsPage(stats: controller.profile.profile.stats, unit: unit)
+                case .settings: SettingsPage(controller: controller, unit: unit)
+                }
             }
+            // The menu steps back while the box transforms behind it, so the move can be seen.
+            .opacity(controller.isStaging ? 0.25 : 1)
         }
         .animation(.easeOut(duration: 0.2), value: page)
+        .animation(.easeInOut(duration: 0.35), value: controller.isStaging)
     }
 }
 
@@ -89,14 +95,18 @@ private struct ModeSelect: View {
 
     var body: some View {
         let u = unit
-        MenuPanel(unit: u, title: "SELECT MODE", hints: [.select, .confirm("START"), .back]) {
+        let dimension = controller.profile.settings.dimension
+        MenuPanel(unit: u, title: "SELECT MODE",
+                  hints: [KeyHint(key: "←→", action: "2D / 3D"), .select, .confirm("START"), .back]) {
+            DimensionSwitch(selected: dimension, pit: controller.profile.settings.pit, unit: u) { controller.choose($0) }
+                .padding(.top, -u * 0.3)
             VStack(spacing: u * 0.12) {
                 ForEach(Array(GameMode.allCases.enumerated()), id: \.offset) { index, mode in
                     let selected = controller.menu.mode == index
                     SelectableRow(unit: u, isSelected: selected,
                                   onHover: { controller.select { $0.mode = index } },
                                   action: { controller.choose(mode) }) {
-                        row(mode, selected: selected)
+                        row(GameController.ruleset(mode, controller.profile.settings), selected: selected)
                     }
                 }
             }
@@ -104,7 +114,8 @@ private struct ModeSelect: View {
         }
     }
 
-    private func row(_ mode: GameMode, selected: Bool) -> some View {
+    private func row(_ ruleset: Ruleset, selected: Bool) -> some View {
+        let mode = ruleset.mode
         let u = unit
         return HStack(spacing: u * 0.5) {
             Image(systemName: mode.symbol)
@@ -116,14 +127,14 @@ private struct ModeSelect: View {
                     .font(.rounded(u * 0.5, .heavy))
                     .tracking(u * 0.15)
                     .foregroundStyle(.white.opacity(selected ? 1 : 0.7))
-                Text(mode.tagline)
+                Text(ruleset.tagline)
                     .font(.rounded(u * 0.32, .semibold))
                     .foregroundStyle(.white.opacity(0.5))
             }
             Spacer(minLength: u * 0.5)
             VStack(alignment: .trailing, spacing: u * 0.08) {
                 Caption("BEST", size: u * 0.26, opacity: 0.4)
-                Text(best(for: mode))
+                Text(best(for: ruleset))
                     .font(.rounded(u * 0.42, .bold))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.8))
@@ -131,15 +142,65 @@ private struct ModeSelect: View {
         }
     }
 
-    private func best(for mode: GameMode) -> String {
+    private func best(for ruleset: Ruleset) -> String {
         let profile = controller.profile.profile
-        switch mode.ranking {
-        case .highestScore: return profile.leaderboard(mode).best.map { $0.score.formatted() } ?? "—"
-        case .fastestTime: return profile.leaderboard(mode).best.map { Format.time($0.time) } ?? "—"
+        switch ruleset.mode.ranking {
+        case .highestScore: return profile.leaderboard(ruleset).best.map { $0.score.formatted() } ?? "—"
+        case .fastestTime: return profile.leaderboard(ruleset).best.map { Format.time($0.time) } ?? "—"
         case .unranked:
-            let games = profile.stats.gamesPlayed[mode] ?? 0
+            let games = profile.stats.gamesPlayed[ruleset.mode] ?? 0
             return games == 0 ? "—" : "\(games) \(games == 1 ? "SESSION" : "SESSIONS")"
         }
+    }
+}
+
+/// The 2D / 3D game type switch at the top of the mode list.
+private struct DimensionSwitch: View {
+    let selected: GameDimension
+    let pit: PitSize
+    let unit: CGFloat
+    let choose: (GameDimension) -> Void
+
+    var body: some View {
+        let u = unit
+        VStack(spacing: u * 0.16) {
+            HStack(spacing: u * 0.2) {
+                ForEach(GameDimension.allCases, id: \.self) { dimension in
+                    Tab(title: dimension.title, isSelected: dimension == selected, unit: u, wide: true) {
+                        choose(dimension)
+                    }
+                }
+            }
+            Caption(selected == .two ? "10 × 20 BOARD" : "\(pit.title) PIT · SEEN FROM ABOVE", size: u * 0.24,
+                    opacity: 0.4)
+        }
+    }
+}
+
+/// A pill tab, as used by the game type switch and the leaderboard tabs.
+private struct Tab: View {
+    let title: String
+    let isSelected: Bool
+    let unit: CGFloat
+    var wide = false
+    let action: () -> Void
+
+    var body: some View {
+        let u = unit
+        Button(action: action) {
+            Text(title)
+                .font(.rounded(u * (wide ? 0.44 : 0.36), .heavy))
+                .tracking(u * 0.12)
+                .foregroundStyle(.white.opacity(isSelected ? 1 : 0.45))
+                .frame(minWidth: wide ? u * 1.6 : nil)
+                .padding(.horizontal, u * 0.4)
+                .padding(.vertical, u * 0.18)
+                .background(Capsule().fill(.white.opacity(isSelected ? 0.14 : 0)))
+                .overlay(Capsule().strokeBorder(.white.opacity(isSelected ? 0.25 : 0)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
     }
 }
 
@@ -152,25 +213,28 @@ private struct LeaderboardPage: View {
     var body: some View {
         let u = unit
         let mode = controller.menu.leaderboard
-        let entries = controller.profile.profile.leaderboard(mode).entries
-        MenuPanel(unit: u, title: "LEADERBOARDS", hints: [KeyHint(key: "←→", action: "MODE"), .back]) {
-            HStack(spacing: u * 0.2) {
-                ForEach(GameMode.ranked, id: \.self) { tab in
-                    let selected = tab == mode
-                    Button { controller.select { $0.leaderboard = tab } } label: {
-                        Text(tab.title)
-                            .font(.rounded(u * 0.36, .heavy))
-                            .tracking(u * 0.12)
-                            .foregroundStyle(.white.opacity(selected ? 1 : 0.45))
-                            .padding(.horizontal, u * 0.4)
-                            .padding(.vertical, u * 0.18)
-                            .background(Capsule().fill(.white.opacity(selected ? 0.14 : 0)))
-                            .overlay(Capsule().strokeBorder(.white.opacity(selected ? 0.25 : 0)))
-                            .contentShape(Capsule())
+        let dimension = controller.menu.leaderboardDimension
+        let pit = controller.menu.leaderboardPit
+        let ruleset = Ruleset(mode: mode, pit: dimension == .three ? pit : nil)
+        let entries = controller.profile.profile.leaderboard(ruleset).entries
+        MenuPanel(unit: u, title: "LEADERBOARDS",
+                  hints: [KeyHint(key: "↑↓", action: "2D / 3D"), KeyHint(key: "←→", action: "MODE"), .back]) {
+            VStack(spacing: u * 0.25) {
+                HStack(spacing: u * 0.2) {
+                    ForEach(GameDimension.allCases, id: \.self) { tab in
+                        Tab(title: tab.title, isSelected: tab == dimension, unit: u) {
+                            controller.select { $0.leaderboardDimension = tab }
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .focusEffectDisabled()
+                    Rectangle().fill(.white.opacity(0.15)).frame(width: 1, height: u * 0.5)
+                        .padding(.horizontal, u * 0.15)
+                    ForEach(GameMode.ranked, id: \.self) { tab in
+                        Tab(title: tab.title, isSelected: tab == mode, unit: u) {
+                            controller.select { $0.leaderboard = tab }
+                        }
+                    }
                 }
+                Caption(dimension == .two ? "10 × 20 BOARD" : "\(pit.title) PIT", size: u * 0.24, opacity: 0.4)
             }
 
             Grid(horizontalSpacing: u * 0.6, verticalSpacing: 0) {
@@ -178,7 +242,8 @@ private struct LeaderboardPage: View {
                     Caption("#", size: u * 0.28, opacity: 0.4)
                     Caption(mode.ranking == .fastestTime ? "TIME" : "SCORE", size: u * 0.28, opacity: 0.4)
                         .gridColumnAlignment(.trailing)
-                    Caption("LINES", size: u * 0.28, opacity: 0.4).gridColumnAlignment(.trailing)
+                    Caption(dimension == .two ? "LINES" : "LAYERS", size: u * 0.28, opacity: 0.4)
+                        .gridColumnAlignment(.trailing)
                     Caption("DATE", size: u * 0.28, opacity: 0.4).gridColumnAlignment(.trailing)
                 }
                 .padding(.bottom, u * 0.2)
@@ -189,7 +254,7 @@ private struct LeaderboardPage: View {
             .frame(width: u * 13)
             .overlay {
                 if entries.isEmpty {
-                    Text("No \(mode.title.lowercased()) results yet.\nPlay a round to set the first mark.")
+                    Text("No \(dimension == .three ? "3D " : "")\(mode.title.lowercased()) results yet.\nPlay a round to set the first mark.")
                         .font(.rounded(u * 0.36, .semibold))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.white.opacity(0.6))
@@ -327,10 +392,12 @@ private struct StatsPage: View {
             ("LINES", stats.lines.formatted()), ("PIECES", stats.piecesPlaced.formatted()),
             ("TETRISES", stats.tetrises.formatted()), ("T-SPINS", stats.tSpins.formatted()),
             ("PERFECT CLEARS", stats.perfectClears.formatted()), ("BEST COMBO", stats.bestCombo.formatted()),
+            ("2D GAMES", (stats.totalGames - stats.games3D).formatted()), ("3D GAMES", stats.games3D.formatted()),
+            ("LAYERS", stats.layers.formatted()), ("BEST 3D CLEAR", stats.bestLayerClear.formatted()),
         ]
         MenuPanel(unit: u, title: "STATS", hints: [.back]) {
             Grid(horizontalSpacing: u * 0.3, verticalSpacing: u * 0.3) {
-                ForEach(0..<2) { row in
+                ForEach(0..<3) { row in
                     GridRow {
                         ForEach(0..<4) { column in
                             let tile = tiles[row * 4 + column]
@@ -405,6 +472,8 @@ struct SettingsPage: View {
                             case .ghost: choice(settings.ghost.title, isOn: settings.ghost != .off)
                             case .rotation: choice(settings.rotation.title, isOn: true)
                             case .controls: toggle(settings.showControls)
+                            case .pitSize: choice("\(settings.pit.side)×\(settings.pit.side)", isOn: true)
+                            case .pitDepth: choice("\(settings.pit.depth)", isOn: true)
                             case .music: volume(item, settings.musicVolume)
                             case .effects: volume(item, settings.effectsVolume)
                             }
@@ -412,7 +481,8 @@ struct SettingsPage: View {
                     }
                 }
             }
-            .frame(width: u * 12.5)
+            // Wide enough to cover the 3D pit's rim behind it.
+            .frame(width: u * 13.5)
         }
     }
 

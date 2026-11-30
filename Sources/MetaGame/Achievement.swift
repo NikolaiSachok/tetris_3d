@@ -7,6 +7,7 @@ public enum Achievement: String, CaseIterable, Codable, CodingKeyRepresentable, 
     case sprint, sprintUnder60, ultra20k, dig, zen100
     case lines1000, tetrises100, explorer, regular
     case closeCall, purist
+    case newDimension, firstLayer, doubleLayer, tripleLayer, layerSprint, layerMarathon, layers250
 
     public enum Tier: Sendable {
         case bronze, silver, gold
@@ -45,6 +46,13 @@ public enum Achievement: String, CaseIterable, Codable, CodingKeyRepresentable, 
         case .regular: "Regular"
         case .closeCall: "Close Call"
         case .purist: "Purist"
+        case .newDimension: "New Dimension"
+        case .firstLayer: "Ground Floor"
+        case .doubleLayer: "Double Decker"
+        case .tripleLayer: "Triple Decker"
+        case .layerSprint: "Deep Dive"
+        case .layerMarathon: "Bottomless"
+        case .layers250: "Layer Cake"
         }
     }
 
@@ -73,14 +81,23 @@ public enum Achievement: String, CaseIterable, Codable, CodingKeyRepresentable, 
         case .regular: "Play 50 games."
         case .closeCall: "Clear a line in the top four rows of the well."
         case .purist: "Finish a Sprint without using hold."
+        case .newDimension: "Play a game in 3D."
+        case .firstLayer: "Clear your first layer in 3D."
+        case .doubleLayer: "Clear two layers at once."
+        case .tripleLayer: "Clear three layers at once."
+        case .layerSprint: "Finish a 3D Sprint."
+        case .layerMarathon: "Clear all 50 layers of a 3D Marathon."
+        case .layers250: "Clear 250 layers in total."
         }
     }
 
     public var tier: Tier {
         switch self {
-        case .firstLine, .tetris, .tSpin, .sprint, .dig, .explorer: .bronze
-        case .tSpinDouble, .backToBack, .combo5, .level10, .ultra20k, .zen100, .lines1000, .regular, .closeCall: .silver
-        case .tSpinTriple, .combo10, .perfectClear, .level15, .marathon, .sprintUnder60, .tetrises100, .purist: .gold
+        case .firstLine, .tetris, .tSpin, .sprint, .dig, .explorer, .newDimension, .firstLayer, .layerSprint: .bronze
+        case .tSpinDouble, .backToBack, .combo5, .level10, .ultra20k, .zen100, .lines1000, .regular, .closeCall,
+             .doubleLayer, .layers250: .silver
+        case .tSpinTriple, .combo10, .perfectClear, .level15, .marathon, .sprintUnder60, .tetrises100, .purist,
+             .tripleLayer, .layerMarathon: .gold
         }
     }
 
@@ -90,8 +107,13 @@ public enum Achievement: String, CaseIterable, Codable, CodingKeyRepresentable, 
     /// How far along the player is. `stats` must already include `session` when one is given.
     public func progress(stats: LifetimeStats, session: SessionRecord?) -> Progress {
         func flag(_ condition: Bool) -> Progress { Progress(current: condition ? 1 : 0, target: 1) }
-        func completed(_ mode: GameMode) -> Bool { session?.mode == mode && session?.outcome == .completed }
-        let marathonLevel = session?.mode == .marathon ? session?.level ?? 0 : 0
+        func played(_ mode: GameMode, in dimension: GameDimension = .two) -> Bool {
+            session?.mode == mode && session?.dimension == dimension
+        }
+        func completed(_ mode: GameMode, in dimension: GameDimension = .two) -> Bool {
+            played(mode, in: dimension) && session?.outcome == .completed
+        }
+        let marathonLevel = played(.marathon) ? session?.level ?? 0 : 0
 
         switch self {
         case .firstLine: return flag(stats.lines >= 1)
@@ -108,16 +130,24 @@ public enum Achievement: String, CaseIterable, Codable, CodingKeyRepresentable, 
         case .marathon: return flag(completed(.marathon))
         case .sprint: return flag(completed(.sprint))
         case .sprintUnder60: return flag(completed(.sprint) && (session?.elapsed ?? .infinity) < 60)
-        case .ultra20k: return flag(session?.mode == .ultra && (session?.score ?? 0) >= 20_000)
+        case .ultra20k: return flag(played(.ultra) && (session?.score ?? 0) >= 20_000)
         case .dig: return flag(completed(.dig))
-        case .zen100: return flag(session?.mode == .zen && (session?.lines ?? 0) >= 100)
+        case .zen100: return flag(played(.zen) && (session?.lines ?? 0) >= 100)
         case .lines1000: return Progress(current: stats.lines, target: 1000)
         case .tetrises100: return Progress(current: stats.tetrises, target: 100)
         case .explorer: return Progress(current: stats.gamesPlayed.values.filter { $0 > 0 }.count,
                                         target: GameMode.allCases.count)
         case .regular: return Progress(current: stats.totalGames, target: 50)
-        case .closeCall: return flag((session?.highestClearedRow ?? -1) >= Game.visibleHeight - 4)
+        case .closeCall:
+            return flag(session?.dimension == .two && (session?.highestClearedRow ?? -1) >= Game.visibleHeight - 4)
         case .purist: return flag(completed(.sprint) && session?.holds == 0)
+        case .newDimension: return flag(stats.games3D >= 1)
+        case .firstLayer: return flag(stats.layers >= 1)
+        case .doubleLayer: return flag(stats.bestLayerClear >= 2)
+        case .tripleLayer: return flag(stats.bestLayerClear >= 3)
+        case .layerSprint: return flag(completed(.sprint, in: .three))
+        case .layerMarathon: return flag(completed(.marathon, in: .three))
+        case .layers250: return Progress(current: stats.layers, target: 250)
         }
     }
 }

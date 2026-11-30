@@ -7,7 +7,8 @@ using namespace metal;
 struct Vertex { float4 position; float4 normal; };
 
 struct Instance {
-    float4 position;   // xyz world centre, w yaw
+    float4 position;   // xyz world centre
+    float4 rotation;   // unit quaternion, xyz imaginary
     float4 scale;      // xyz
     float4 color;      // rgb albedo, a opacity
     float4 params;     // x emissive, y style, z edge glow, w white-hot flash
@@ -25,6 +26,13 @@ struct Frame {
 };
 
 struct Particle { float4 position; float4 color; };
+
+struct Surface {
+    float4x4 model;
+    float4 grid;     // xyz offset to put grid lines on cell borders
+    float4 params;   // x kind (0 wall, 1 floor), y box bottom, z box height, w floor visibility
+    float4 band;     // x bottom, y top, z strength: the falling piece's layers, lit up around the pit walls
+};
 
 enum Style { StyleBlock = 0, StyleGhost = 1, StyleFrameV = 2, StyleFrameH = 3 };
 
@@ -133,10 +141,12 @@ float3 shadeSurface(float3 albedo, float roughness, float metallic, float3 N, fl
 
 struct ShadowOut { float4 position [[position]]; };
 
+float3 rotateByQuaternion(float4 q, float3 v) {
+    return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
 float3 instanceTransform(float3 p, Instance inst) {
-    p *= inst.scale.xyz;
-    float c = cos(inst.position.w), s = sin(inst.position.w);
-    return float3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z) + inst.position.xyz;
+    return rotateByQuaternion(inst.rotation, p * inst.scale.xyz) + inst.position.xyz;
 }
 
 vertex ShadowOut shadowVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
@@ -166,9 +176,7 @@ vertex BlockOut blockVertex(uint vid [[vertex_id]], uint iid [[instance_id]],
     Vertex v = verts[vid];
     Instance inst = instances[iid];
     float3 world = instanceTransform(v.position.xyz, inst);
-    float3 n = v.normal.xyz / inst.scale.xyz;
-    float c = cos(inst.position.w), s = sin(inst.position.w);
-    n = float3(c * n.x + s * n.z, n.y, -s * n.x + c * n.z);
+    float3 n = rotateByQuaternion(inst.rotation, v.normal.xyz / inst.scale.xyz);
     BlockOut out;
     out.position = f.viewProj * float4(world, 1.0);
     out.world = world;
@@ -239,10 +247,10 @@ struct EnvOut {
 };
 
 vertex EnvOut envVertex(uint vid [[vertex_id]], const device Vertex *verts [[buffer(0)]],
-                        constant Frame &f [[buffer(2)]]) {
+                        constant Frame &f [[buffer(2)]], constant Surface &surface [[buffer(3)]]) {
     EnvOut out;
-    out.world = verts[vid].position.xyz;
-    out.normal = verts[vid].normal.xyz;
+    out.world = (surface.model * float4(verts[vid].position.xyz, 1.0)).xyz;
+    out.normal = normalize((surface.model * float4(verts[vid].normal.xyz, 0.0)).xyz);
     out.position = f.viewProj * float4(out.world, 1.0);
     return out;
 }
@@ -263,20 +271,33 @@ float grid(float2 coord, float width) {
 
 fragment float4 envFragment(EnvOut in [[stage_in]],
                             constant Frame &f [[buffer(0)]],
-                            constant int &kind [[buffer(1)]],
+                            constant Surface &surface [[buffer(1)]],
                             depth2d<float> shadowMap [[texture(0)]]) {
+    int kind = int(surface.params.x + 0.5);
     float3 N = normalize(in.normal);
     float3 V = normalize(f.cameraPos.xyz - in.world);
     float shadow = shadowFactor(in.world + N * 0.02, f, shadowMap);
     float3 accent = f.accent.rgb;
 
     if (kind == 0) {
-        // Back panel of the well: satin dark glass with a cell grid and a heat glow that rises with the stack.
+        // Walls of the well: satin dark glass with a cell grid and a heat glow that rises with the stack.
         float3 color = shadeSurface(float3(0.022, 0.025, 0.04), 0.7, 0.0, N, V, in.world, shadow, f);
-        float lines = grid(in.world.xy + 0.5, 0.024);
-        float height = saturate((in.world.y + 10.0) / 20.0);
+        float3 g = in.world + surface.grid.xyz;
+        float3 an = abs(N);
+        float2 coord = an.z > 0.5 ? g.xy : (an.x > 0.5 ? g.zy : g.xz);
+        float lines = grid(coord, 0.024);
+        float height = saturate((in.world.y - surface.params.y) / surface.params.z);
         float heat = exp(-height * 3.0) * 0.35 + f.accent.w * exp(-abs(height - 0.5) * 2.0) * 0.4;
         color += accent * (lines * 0.05 + heat * 0.18) * (0.4 + 0.6 * shadow);
+        // Depth band: the layers the falling piece occupies, so its depth reads when looking straight down.
+        if (an.y < 0.5 && surface.band.z > 0.001) {
+            float y = in.world.y;
+            float inside = smoothstep(surface.band.x - 0.05, surface.band.x + 0.05, y)
+                         * (1.0 - smoothstep(surface.band.y - 0.05, surface.band.y + 0.05, y));
+            float edges = exp(-abs(y - surface.band.x) * 14.0) + exp(-abs(y - surface.band.y) * 14.0);
+            float3 tint = mix(accent, float3(1.0), 0.3);
+            color += tint * surface.band.z * (inside * (0.07 + lines * 0.35) + edges * 0.5);
+        }
         return float4(color, 1.0);
     }
 
@@ -286,6 +307,8 @@ fragment float4 envFragment(EnvOut in [[stage_in]],
     float3 color = shadeSurface(float3(0.012, 0.013, 0.02), 0.75, 0.0, N, V, in.world, shadow, f);
     color += accent * grid(in.world.xz, 0.04) * 0.5 * fade * (0.3 + 0.7 * shadow);
     color += accent * exp(-dist * 0.25) * 0.08;
+    // The floor sinks away while the camera tips over the pit (params.w is its visibility).
+    fade *= surface.params.w;
     return float4(color * fade, fade);
 }
 

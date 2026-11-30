@@ -56,11 +56,10 @@ struct MeshData {
         return mesh
     }
 
-    /// Back panel of the well plus the floor it stands on.
+    /// A unit wall quad (placed per draw by a `Surface`) plus the stage floor.
     static func environment() -> (panel: MeshData, floor: MeshData) {
         var panel = MeshData()
-        let z = Layout.panelZ
-        panel.addQuad([-5.1, -10.2, z], [5.1, -10.2, z], [5.1, 10.9, z], [-5.1, 10.9, z], normal: [0, 0, 1])
+        panel.addQuad([-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0], [-0.5, 0.5, 0], normal: [0, 0, 1])
 
         var floor = MeshData()
         let y = Layout.floorY
@@ -71,7 +70,6 @@ struct MeshData {
 
 /// World-space layout shared by the scene builder and the renderer.
 enum Layout {
-    static let panelZ: Float = -0.8
     static let floorY: Float = -10.95
     static let holdX: Float = -9.6
     static let nextX: Float = 9.6

@@ -12,21 +12,37 @@ enum BlockStyle: Float {
 }
 
 struct Instance {
-    /// xyz world centre, w yaw in radians.
+    /// xyz world centre.
     var position: SIMD4<Float>
+    /// Unit quaternion (imaginary xyz, real w), applied after scaling.
+    var rotation: SIMD4<Float>
     var scale: SIMD4<Float>
     /// rgb albedo, a opacity.
     var color: SIMD4<Float>
     /// x emissive, y style, z edge glow, w white-hot flash.
     var params: SIMD4<Float>
 
-    init(center: SIMD3<Float>, scale: SIMD3<Float> = .one, yaw: Float = 0, color: SIMD3<Float>, opacity: Float = 1,
-         style: BlockStyle = .block, emissive: Float = 0, edgeGlow: Float = 0, flash: Float = 0) {
-        position = SIMD4(center, yaw)
+    init(center: SIMD3<Float>, scale: SIMD3<Float> = .one, rotation: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1),
+         color: SIMD3<Float>, opacity: Float = 1, style: BlockStyle = .block, emissive: Float = 0, edgeGlow: Float = 0,
+         flash: Float = 0) {
+        position = SIMD4(center, 0)
+        self.rotation = rotation.vector
         self.scale = SIMD4(scale, 0)
         self.color = SIMD4(color, opacity)
         params = SIMD4(emissive, style.rawValue, edgeGlow, flash)
     }
+}
+
+/// One wall of the playfield box (or the stage floor): a unit quad placed by `model`.
+struct Surface {
+    /// Maps the unit quad (xy in -0.5...0.5, facing +z) into the world.
+    var model: float4x4
+    /// xyz: offset added to world coordinates before drawing the cell grid, so lines sit on cell borders.
+    var grid: SIMD4<Float>
+    /// x: 0 wall, 1 stage floor; y: bottom of the box; z: its height (for the heat glow); w: floor visibility.
+    var params: SIMD4<Float>
+    /// x: bottom, y: top, z: strength of the band lit around the walls at the falling piece's depth.
+    var band: SIMD4<Float> = .zero
 }
 
 struct FrameUniforms {

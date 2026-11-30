@@ -56,4 +56,15 @@ public enum Scoring {
         }
         return points
     }
+
+    static let layerClear = [0, 250, 750, 1500, 2500, 4000]
+    static let layerPerfectClearBonus = 2000
+
+    /// Points for a 3D lock that cleared `layers`, with `combo` as the chain length before this clear.
+    public static func layerPoints(layers: Int, level: Int, combo: Int, perfectClear: Bool) -> Int {
+        guard layers > 0 else { return 0 }
+        var points = layerClear[min(layers, layerClear.count - 1)] * level + 50 * combo * level
+        if perfectClear { points += layerPerfectClearBonus * level }
+        return points
+    }
 }

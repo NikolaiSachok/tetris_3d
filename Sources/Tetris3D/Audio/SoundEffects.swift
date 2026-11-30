@@ -164,6 +164,19 @@ enum SoundEffects {
 
         case .pause:
             return [SynthNote(patch: dip, frequency: hz("A4"), duration: 0.08, velocity: 1)]
+
+        case let .stageShift(rising):
+            // An arpeggio that climbs (or falls) across the whole move, over a soft swell.
+            let names = ["A3", "E4", "A4", "C#5", "E5", "A5"]
+            var notes = (rising ? names : names.reversed()).enumerated().map { i, name in
+                SynthNote(patch: pluck, frequency: hz(name), duration: 0.06, velocity: 0.55,
+                          pan: Float(i) * 0.16 - 0.4, delay: Float(i) * 0.22)
+            }
+            notes += ["A3", "E4", "C#5"].map {
+                SynthNote(patch: sweepPad, frequency: hz($0), duration: 1.1, velocity: 0.45, delay: 0.1)
+            }
+            notes.append(SynthNote(patch: whoosh, frequency: 100, duration: 0.5, velocity: 0.8))
+            return notes
         }
     }
 

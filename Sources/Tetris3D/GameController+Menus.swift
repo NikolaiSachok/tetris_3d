@@ -41,6 +41,15 @@ extension GameController {
         play(mode)
     }
 
+    /// Switches between the 2D board and the 3D pit; the box transforms behind the mode list.
+    func choose(_ dimension: GameDimension) {
+        guard dimension != profile.settings.dimension else { return }
+        profile.settings.dimension = dimension
+        menu.leaderboardDimension = dimension
+        audio.play(.menuMove)
+        applyStage()
+    }
+
     func activate(_ item: MainMenuItem) {
         audio.play(.menuSelect)
         if let page = item.page {
@@ -64,7 +73,7 @@ extension GameController {
         guard let result else { return }
         audio.play(.menuSelect)
         switch item {
-        case .retry: play(result.session.mode)
+        case .retry: play(result.session.ruleset)
         case .menu: showMenu()
         }
     }
@@ -78,13 +87,21 @@ extension GameController {
             settings.ghost = styles[wrap(styles.firstIndex(of: settings.ghost) ?? 0, step, count: styles.count)]
         case .rotation: settings.rotation = settings.rotation.opposite
         case .controls: settings.showControls.toggle()
+        case .pitSize:
+            let range = PitSize.sides
+            settings.pit.side = range.lowerBound + wrap(settings.pit.side - range.lowerBound, step, count: range.count)
+        case .pitDepth:
+            let range = PitSize.depths
+            settings.pit.depth = range.lowerBound + wrap(settings.pit.depth - range.lowerBound, step, count: range.count)
         case .music: settings.musicVolume = GameController.volume(settings.musicVolume, nudgedBy: step)
         case .effects: settings.effectsVolume = GameController.volume(settings.effectsVolume, nudgedBy: step)
         }
         guard settings != profile.settings else { return }
         profile.settings = settings
+        menu.leaderboardPit = settings.pit
         applyVolumes()
         audio.play(item.isDiscrete ? .menuSelect : .menuMove)
+        applyStage()
     }
 
     /// Sets a volume from a click or drag, snapped to 5 % steps.
@@ -94,7 +111,7 @@ extension GameController {
         switch item {
         case .music: settings.musicVolume = snapped
         case .effects: settings.effectsVolume = snapped
-        case .ghost, .rotation, .controls: return
+        case .ghost, .rotation, .controls, .pitSize, .pitDepth: return
         }
         guard settings != profile.settings else { return }
         profile.settings = settings
@@ -117,6 +134,8 @@ extension GameController {
 
         case (.play, .up), (.play, .down):
             select { $0.mode = wrap($0.mode, key == .up ? -1 : 1, count: GameMode.allCases.count) }
+        case (.play, .left), (.play, .right):
+            choose(key == .left ? .two : .three)
         case (.play, .returnKey), (.play, .space):
             choose(GameMode.allCases[menu.mode])
 
@@ -124,6 +143,8 @@ extension GameController {
             let modes = GameMode.ranked
             let index = modes.firstIndex(of: menu.leaderboard) ?? 0
             select { $0.leaderboard = modes[wrap(index, key == .left ? -1 : 1, count: modes.count)] }
+        case (.leaderboards, .up), (.leaderboards, .down):
+            select { $0.leaderboardDimension = $0.leaderboardDimension.other }
 
         case (.settings, .escape):
             back()

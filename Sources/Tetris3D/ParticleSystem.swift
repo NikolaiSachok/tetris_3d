@@ -17,6 +17,8 @@ struct ParticleSystem {
 
     private var sparks: [Spark] = []
     private var rng = SystemRandomNumberGenerator()
+    /// Height sparks bounce on: the board floor in 2D, the pit floor in 3D.
+    var floorY = Layout.floorY
 
     var isEmpty: Bool { sparks.isEmpty }
 
@@ -31,8 +33,8 @@ struct ParticleSystem {
             sparks[i].velocity.y -= sparks[i].gravity * dt
             sparks[i].velocity *= exp(-sparks[i].drag * dt)
             sparks[i].position += sparks[i].velocity * dt
-            if sparks[i].position.y < Layout.floorY + 0.05, sparks[i].velocity.y < 0 {
-                sparks[i].position.y = Layout.floorY + 0.05
+            if sparks[i].position.y < floorY + 0.05, sparks[i].velocity.y < 0 {
+                sparks[i].position.y = floorY + 0.05
                 sparks[i].velocity.y *= -0.35
                 sparks[i].velocity.x *= 0.7
                 sparks[i].velocity.z *= 0.7

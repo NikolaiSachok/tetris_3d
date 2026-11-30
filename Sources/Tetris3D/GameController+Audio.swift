@@ -14,7 +14,7 @@ extension GameController {
                 if action.perfectClear {
                     audio.play(.perfectClear)
                 } else if action.lines > 0 {
-                    audio.play(.lineClear(action.lines))
+                    audio.play(.lineClear(min(action.lines, 4)))
                 }
                 if action.tSpin != .none { audio.play(.tSpin) }
                 if action.backToBack { audio.play(.backToBack) }

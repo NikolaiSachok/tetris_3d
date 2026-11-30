@@ -62,7 +62,7 @@ struct ResultsScreen: View {
             Color.black.opacity(0.5)
             VStack(spacing: u * 0.8) {
                 VStack(spacing: u * 0.2) {
-                    Caption(session.mode.title, size: u * 0.4)
+                    Caption(session.ruleset.title, size: u * 0.4)
                     Text(title)
                         .font(.rounded(u * 1.5, .black))
                         .tracking(u * 0.3)
@@ -151,7 +151,7 @@ struct ResultsScreen: View {
 
     private var primary: (label: String, value: String) {
         if finishedTrial { return ("TIME", Format.time(session.elapsed)) }
-        if session.mode.ranking == .fastestTime { return ("LINES", "\(session.lines)") }
+        if session.mode.ranking == .fastestTime { return (linesTitle, "\(session.lines)") }
         return ("SCORE", session.score.formatted())
     }
 
@@ -167,17 +167,23 @@ struct ResultsScreen: View {
         }
     }
 
+    private var linesTitle: String { session.dimension == .two ? "LINES" : "LAYERS" }
+
     private var details: [(String, String)] {
+        let lines = linesTitle
         let piecesPerSecond = session.elapsed > 0 ? Double(session.piecesPlaced) / session.elapsed : 0
         let pps = piecesPerSecond.formatted(.number.precision(.fractionLength(2)))
         let head: [(String, String)] = switch session.mode {
-        case .marathon: [("LEVEL", "\(session.level)"), ("LINES", "\(session.lines)")]
+        case .marathon: [("LEVEL", "\(session.level)"), (lines, "\(session.lines)")]
         case .sprint, .dig: [("PIECES", "\(session.piecesPlaced)"), ("PIECES/SEC", pps)]
-        case .ultra: [("LINES", "\(session.lines)"), ("PIECES/SEC", pps)]
-        case .zen: [("TIME", Format.minutes(session.elapsed)), ("LINES", "\(session.lines)")]
+        case .ultra: [(lines, "\(session.lines)"), ("PIECES/SEC", pps)]
+        case .zen: [("TIME", Format.minutes(session.elapsed)), (lines, "\(session.lines)")]
         }
-        return head + [("TETRISES", "\(session.tetrises)"), ("T-SPINS", "\(session.tSpins)"),
-                       ("MAX COMBO", "\(session.maxCombo)")]
+        let tail: [(String, String)] = switch session.dimension {
+        case .two: [("TETRISES", "\(session.tetrises)"), ("T-SPINS", "\(session.tSpins)")]
+        case .three: [("BEST CLEAR", "\(session.bestLayerClear)"), ("PIECES", "\(session.piecesPlaced)")]
+        }
+        return head + tail + [("MAX COMBO", "\(session.maxCombo)")]
     }
 
     private func chip(_ achievement: Achievement) -> some View {

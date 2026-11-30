@@ -43,9 +43,9 @@ final class Feedback {
     @ObservationIgnored private var pendingToasts: [Achievement] = []
     @ObservationIgnored private var nextID = 0
 
-    func post(_ action: ScoreAction) {
+    func post(_ action: ScoreAction, in dimension: GameDimension) {
         if action.perfectClear { show(banner: "PERFECT CLEAR", tint: Palette.gold) }
-        let (headline, tint) = Feedback.headline(for: action)
+        let (headline, tint) = Feedback.headline(for: action, in: dimension)
         let caption = [action.backToBack ? "BACK-TO-BACK" : nil, action.tSpin == .mini ? "MINI" : nil]
             .compactMap { $0 }.joined(separator: " ")
         callout = Callout(id: makeID(), caption: caption.isEmpty ? nil : caption, headline: headline, tint: tint,
@@ -100,7 +100,11 @@ final class Feedback {
         return nextID
     }
 
-    static func headline(for action: ScoreAction) -> (String, Color) {
+    static func headline(for action: ScoreAction, in dimension: GameDimension) -> (String, Color) {
+        if dimension == .three {
+            let words = ["", "SINGLE", "DOUBLE", "TRIPLE", "QUAD", "PENTA"]
+            return (words[min(action.lines, words.count - 1)], action.lines >= 3 ? Palette.tetris : .white)
+        }
         let count = ["", "SINGLE", "DOUBLE", "TRIPLE", "TETRIS"][min(action.lines, 4)]
         if action.tSpin != .none { return (action.lines == 0 ? "T-SPIN" : "T-SPIN \(count)", Palette.tSpin) }
         return (count, action.lines == 4 ? Palette.tetris : .white)

@@ -269,6 +269,80 @@ extension Achievement {
                 "..ccc..",
                 "...c..."
             )
+        case .newDimension:
+            // A wireframe cube, its front face standing out.
+            BadgeDesign(
+                "..ccccc",
+                ".c...cc",
+                "CCCCC.c",
+                "C...C.c",
+                "C...Cc.",
+                "CCCCC.."
+            )
+        case .firstLayer:
+            // A sparkle over the first cleared layer.
+            BadgeDesign(
+                "...w...",
+                "..wWw..",
+                "...w...",
+                "..bbbbb",
+                ".bbbbb.",
+                "BBBBB.."
+            )
+        case .doubleLayer:
+            BadgeDesign(
+                "..ccccc",
+                ".ccccc.",
+                "CCCCC..",
+                "..ggggg",
+                ".ggggg.",
+                "GGGGG.."
+            )
+        case .tripleLayer:
+            BadgeDesign(
+                "..yyyyy",
+                ".yyyyy.",
+                "YYYYY..",
+                "..ccccc",
+                ".ccccc.",
+                "CCCCC..",
+                "..ggggg",
+                ".ggggg.",
+                "GGGGG.."
+            )
+        case .layerSprint:
+            // Diving straight down into the pit.
+            BadgeDesign(
+                "x..G..x",
+                "x..G..x",
+                "x..G..x",
+                "xGGGGGx",
+                "x.GGG.x",
+                "x..G..x",
+                "xxxxxxx"
+            )
+        case .layerMarathon:
+            // Looking down a pit that never ends.
+            BadgeDesign(
+                "WWWWWWW",
+                "wbbbbbw",
+                "wbpppbw",
+                "wbpxpbw",
+                "wbpppbw",
+                "wbbbbbw",
+                "wwwwwww"
+            )
+        case .layers250:
+            // A layer cake with its candle.
+            BadgeDesign(
+                "...y...",
+                "...R...",
+                ".mmmmm.",
+                ".ccccc.",
+                ".MMMMM.",
+                ".ccccc.",
+                "wwwwwww"
+            )
         }
     }
 }

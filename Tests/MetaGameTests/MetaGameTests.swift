@@ -5,18 +5,19 @@ import TetrisCore
 
 private let day = Date(timeIntervalSince1970: 1_800_000_000)
 
-private func session(_ mode: GameMode, _ configure: (inout SessionRecord) -> Void = { _ in }) -> SessionRecord {
-    var record = SessionRecord(mode: mode)
+private func session(_ mode: GameMode, pit: PitSize? = nil,
+                     _ configure: (inout SessionRecord) -> Void = { _ in }) -> SessionRecord {
+    var record = SessionRecord(ruleset: Ruleset(mode: mode, pit: pit))
     configure(&record)
     return record
 }
 
 @Suite struct SessionRecordTests {
     @Test func talliesScoringEvents() {
-        var record = SessionRecord(mode: .marathon)
+        var record = SessionRecord(ruleset: Ruleset(mode: .marathon))
         let game = Game(mode: .marathon, seed: 1)
         record.record([
-            .locked(kind: .i, cells: []),
+            .locked(block: .piece(.i), cells: []),
             .held,
             .linesCleared(rows: [0, 1, 2, 3], blocks: []),
             .scored(ScoreAction(lines: 4, combo: 0, points: 800)),
@@ -106,6 +107,15 @@ private func session(_ mode: GameMode, _ configure: (inout SessionRecord) -> Voi
         #expect(Achievement.explorer.progress(stats: stats, session: nil).current == 2)
     }
 
+    @Test func pitSessionsKeepTheBoardRecordsApart() {
+        var stats = LifetimeStats()
+        stats.add(session(.zen, pit: .classic) { $0.lines = 5; $0.maxCombo = 9; $0.perfectClears = 2 })
+        #expect(stats.layers == 5 && stats.games3D == 1)
+        #expect(stats.lines == 0 && stats.bestCombo == 0 && stats.perfectClears == 0)
+        stats.add(session(.zen) { $0.lines = 3; $0.maxCombo = 4; $0.perfectClears = 1 })
+        #expect(stats.lines == 3 && stats.bestCombo == 4 && stats.perfectClears == 1)
+    }
+
     @Test func levelGoalsOnlyCountInMarathon() {
         let marathon = session(.marathon) { $0.level = 10 }
         let zen = session(.zen) { $0.level = 10 }
@@ -126,7 +136,7 @@ private func session(_ mode: GameMode, _ configure: (inout SessionRecord) -> Voi
         let report = profile.record(game, on: day)
 
         #expect(report.rank == 1)
-        #expect(profile.leaderboard(.sprint).best?.id == report.entryID)
+        #expect(profile.leaderboard(Ruleset(mode: .sprint)).best?.id == report.entryID)
         #expect(profile.stats.gamesPlayed[.sprint] == 1)
         #expect(profile.stats.lines == 40)
         #expect(profile.stats.playTime == 75)
@@ -153,7 +163,33 @@ private func session(_ mode: GameMode, _ configure: (inout SessionRecord) -> Voi
         let report = profile.record(session(.marathon) { $0.score = 5000 }, on: day)
         #expect(report.rank == nil)
         #expect(profile.stats.totalGames == 1)
-        #expect(profile.leaderboard(.marathon).entries.isEmpty)
+        #expect(profile.leaderboard(Ruleset(mode: .marathon)).entries.isEmpty)
+    }
+
+    @Test func threeDimensionalGamesKeepTheirOwnStatsAndLeaderboards() {
+        var profile = Profile()
+        let pit = PitSize(side: 4, depth: 10)
+        let report = profile.record(session(.sprint, pit: pit) {
+            $0.lines = 10
+            $0.bestLayerClear = 2
+            $0.elapsed = 200
+            $0.outcome = .completed
+        }, on: day)
+
+        #expect(report.rank == 1)
+        #expect(profile.leaderboard(Ruleset(mode: .sprint, pit: pit)).entries.count == 1)
+        #expect(profile.leaderboard(Ruleset(mode: .sprint, pit: .classic)).entries.isEmpty)
+        #expect(profile.leaderboard(Ruleset(mode: .sprint)).entries.isEmpty)
+        #expect(profile.stats.lines == 0, "layers are not lines")
+        #expect(profile.stats.layers == 10)
+        #expect(Set(report.newAchievements) == [.newDimension, .firstLayer, .doubleLayer, .layerSprint])
+    }
+
+    @Test func threeDimensionalTallyCountsLayersNotTetrises() {
+        var record = SessionRecord(ruleset: Ruleset(mode: .zen, pit: .classic))
+        record.record([.scored(ScoreAction(lines: 4, points: 2500))], from: WellGame(mode: .zen, seed: 1))
+        #expect(record.tetrises == 0)
+        #expect(record.bestLayerClear == 4)
     }
 
     @Test func unlockedAchievementsReportFullProgress() {
@@ -177,6 +213,9 @@ private func session(_ mode: GameMode, _ configure: (inout SessionRecord) -> Voi
         profile.settings.musicVolume = 0.25
         profile.settings.ghost = .gray
         profile.settings.rotation = .clockwise
+        profile.settings.dimension = .three
+        profile.settings.pit = PitSize(side: 6, depth: 16)
+        _ = profile.record(session(.marathon, pit: profile.settings.pit) { $0.score = 900; $0.outcome = .toppedOut }, on: day)
         try store.save(profile)
         #expect(store.load() == profile)
     }
@@ -197,6 +236,26 @@ private func session(_ mode: GameMode, _ configure: (inout SessionRecord) -> Voi
         #expect(loaded.settings.ghost == .colored)
         #expect(loaded.settings.rotation == .counterclockwise)
         #expect(loaded.settings.musicVolume == 0.25)
+    }
+
+    @Test func leaderboardsAndStatsFromBeforeThreeDimensionsStillLoad() throws {
+        let store = temporaryStore()
+        try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let json = """
+        {"achievements":{},"settings":{},
+         "leaderboards":{"sprint":{"entries":[{"id":"\(UUID().uuidString)","score":0,"lines":40,"level":1,"time":61.5,
+                                              "date":"2027-01-15T08:00:00Z"}]}},
+         "stats":{"gamesPlayed":{"sprint":1},"lines":40,"piecesPlaced":100,"tetrises":10,"tSpins":0,
+                  "bestTSpinLines":0,"perfectClears":0,"bestCombo":3,"playTime":61.5}}
+        """
+        try Data(json.utf8).write(to: store.url)
+
+        let loaded = store.load()
+        #expect(loaded.leaderboard(Ruleset(mode: .sprint)).best?.time == 61.5)
+        #expect(loaded.stats.lines == 40)
+        #expect(loaded.stats.layers == 0)
+        #expect(loaded.settings.pit == .classic)
+        #expect(loaded.settings.dimension == .two)
     }
 
     @Test func missingFileGivesAFreshProfile() {

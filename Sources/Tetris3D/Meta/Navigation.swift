@@ -33,13 +33,15 @@ enum MainMenuItem: CaseIterable {
 }
 
 enum SettingsItem: CaseIterable {
-    case ghost, rotation, controls, music, effects
+    case ghost, rotation, controls, pitSize, pitDepth, music, effects
 
     var title: String {
         switch self {
         case .ghost: "GHOST PIECE"
         case .rotation: "ROTATION"
         case .controls: "CONTROLS HINT"
+        case .pitSize: "3D PIT SIZE"
+        case .pitDepth: "3D PIT DEPTH"
         case .music: "MUSIC VOLUME"
         case .effects: "EFFECTS VOLUME"
         }
@@ -90,6 +92,9 @@ struct MenuState: Equatable {
     var main = 0
     var mode = 0
     var leaderboard = GameMode.marathon
+    var leaderboardDimension = GameDimension.two
+    /// The 3D leaderboards shown: the pit last played or set.
+    var leaderboardPit = PitSize.classic
     var setting = 0
     var pause = 0
     /// The pause menu has its settings page open.
@@ -99,20 +104,37 @@ struct MenuState: Equatable {
     var highlightedEntry: UUID?
 }
 
+extension GameDimension {
+    var title: String { self == .two ? "2D" : "3D" }
+    var other: GameDimension { self == .two ? .three : .two }
+}
+
+extension Ruleset {
+    var tagline: String {
+        let unit = dimension == .two ? "lines" : "layers"
+        switch mode {
+        case .marathon: return "Clear \(lineGoal ?? 0) \(unit) as the speed climbs."
+        case .sprint: return "Clear \(lineGoal ?? 0) \(unit) as fast as you can."
+        case .ultra: return "Score as much as you can in two minutes."
+        case .dig:
+            let rows = garbageRows
+            let what = dimension == .two ? "rows" : "layers"
+            return "Dig through \(rows == 10 ? "ten" : "\(rows)") \(what) of garbage."
+        case .zen: return "No clock, no pressure, no game over."
+        }
+    }
+
+    /// "MARATHON" in 2D, "3D MARATHON · 5×5×12" in a pit.
+    var title: String {
+        guard let pit else { return mode.title }
+        return "3D \(mode.title) · \(pit.title)"
+    }
+}
+
 extension GameMode {
     static let ranked = allCases.filter { $0.ranking != .unranked }
 
     var title: String { rawValue.uppercased() }
-
-    var tagline: String {
-        switch self {
-        case .marathon: "Clear 150 lines as the speed climbs."
-        case .sprint: "Clear 40 lines as fast as you can."
-        case .ultra: "Score as much as you can in two minutes."
-        case .dig: "Dig through ten rows of garbage."
-        case .zen: "No clock, no pressure, no game over."
-        }
-    }
 
     var symbol: String {
         switch self {

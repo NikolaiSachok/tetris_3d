@@ -14,6 +14,8 @@ final class AudioEngine {
         case backToBack, perfectClear, levelUp, gameOver
         case menuMove, menuSelect, menuBack
         case achievement, countdown, go, pause
+        /// The box transforming between 2D and 3D: up into the pit, or back down to the board.
+        case stageShift(rising: Bool)
     }
 
     enum Track: Sendable {

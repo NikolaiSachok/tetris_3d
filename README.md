@@ -1,7 +1,7 @@
 # Tetris 3D
 
 A native macOS Tetris with a Metal renderer: shadow-mapped PBR candy-glass blocks, HDR bloom, ACES tone mapping,
-a procedural starfield/nebula backdrop, particles, synthesized music and sound effects, five game modes,
+a procedural starfield/nebula backdrop, particles, synthesized music and sound effects, five game modes in 2D and 3D,
 achievements with 3D badges, stats and local leaderboards.
 
 ## Build & run
@@ -30,20 +30,42 @@ Requires macOS 14+ and Xcode (Swift 6). Shaders are compiled at runtime, so the 
 Notarization needs a one-time keychain profile:
 `xcrun notarytool store-credentials tetris3d --apple-id <Apple ID> --team-id <Team ID>`.
 
+## Game types
+
+Marathon, Sprint, Ultra, Dig and Zen each come in two game types, picked with ← → on the mode select screen
+(the choice is saved). Switching animates the board extruding into a box while the camera tips over to look down.
+
+- **2D** — the classic 10×20 board.
+- **3D** — a Blockout-style pit seen from straight above: polycubes fall in and you fill whole layers instead of
+  lines. The pit is 5×5×12 by default; Settings sets **3D PIT SIZE** (3–7) and **3D PIT DEPTH** (6–18).
+  Marathon is 50 layers with a level every 5, Sprint is 10 layers, and Dig starts with max(2, depth/3) garbage
+  layers. There is no hold or soft drop, the next queue shows 3 pieces, landed cubes are tinted by layer and the
+  pit wall highlights the falling piece's depth.
+
+Leaderboards are kept per ruleset (mode + pit size); ↑ ↓ switches between 2D and 3D on the leaderboards page.
+3D has its own achievements (New Dimension, Ground Floor, Double Decker, Triple Decker, Deep Dive, Bottomless,
+Layer Cake).
+
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| ← → | Move |
-| ↓ | Soft drop |
-| Space | Hard drop |
-| ↑ / X, Z | Rotate CW / CCW |
-| C / Shift | Hold |
-| P / Esc | Pause |
+| Key | 2D | 3D |
+| --- | --- | --- |
+| ← → | Move | Move |
+| ↑ ↓ | ↑ rotates, ↓ soft drops | Move away / towards |
+| Space | Hard drop | Drop |
+| X, Z | Rotate / rotate the other way (direction set in Settings) | — |
+| Q, W, E | — | Tip forward (x), roll sideways (z), spin (y) |
+| Shift | Hold | With Q / W / E: turn the other way |
+| C | Hold | — |
+| P / Esc | Pause | Pause |
+| R | Restart | Restart |
 
 ## Layout
 
-- `Sources/TetrisCore` — pure game rules (SRS, 7-bag, lock delay, scoring, T-spins, modes, autopilot)
+- `Sources/TetrisCore` — pure game rules (SRS, 7-bag, lock delay, scoring, T-spins, modes, autopilot);
+  `Ruleset.swift` (game dimension, pit size, the `PlayableGame` protocol both games implement), and the 3D game in
+  `Polycube.swift`, `WellGame.swift`, `WellAutoPilot.swift`
 - `Sources/MetaGame` — profile, stats, leaderboards, achievements (persisted to `~/Library/Application Support/Tetris3D/profile.json`)
-- `Sources/Tetris3D` — app: Metal renderer, scene/animation, SwiftUI HUD & menus, `Audio/` synth engine, `Badges/` 3D badge renderer
+- `Sources/Tetris3D` — app: Metal renderer, scene/animation, SwiftUI HUD & menus, `Audio/` synth engine, `Badges/` 3D badge renderer;
+  `Stage.swift` blends box, camera and light between 2D and 3D, `AnyGame.swift` wraps whichever game is playing
 - `scripts/make_icon.swift` — regenerates the app icon source image

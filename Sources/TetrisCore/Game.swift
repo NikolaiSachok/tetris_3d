@@ -1,12 +1,18 @@
 import Foundation
 
-public enum GameAction: Sendable {
+public enum GameAction: Hashable, Sendable {
     case left, right, softDrop, hardDrop, rotateCW, rotateCCW, hold
+    /// 3D only: move the piece away from (up the screen) or towards the player in the top-down view.
+    case forward, backward
+    /// 3D only: a quarter turn about a pit axis; `reversed` turns the other way.
+    case rotate(Axis, reversed: Bool)
 }
 
 /// What occupies a board cell.
 public enum Block: Hashable, Sendable {
     case piece(PieceKind)
+    /// A cube of a landed 3D piece.
+    case polycube(Polycube)
     /// Pre-filled rows in Dig mode.
     case garbage
 }
@@ -14,14 +20,20 @@ public enum Block: Hashable, Sendable {
 public struct ClearedBlock: Sendable, Equatable {
     public var cell: Cell
     public var block: Block
+
+    public init(cell: Cell, block: Block) {
+        self.cell = cell
+        self.block = block
+    }
 }
 
 /// Things that happened during a step, for presentation (animation, particles, sound).
 public enum GameEvent: Sendable, Equatable {
     case moved
     case rotated
-    case hardDropped(kind: PieceKind, from: [Cell], to: [Cell])
-    case locked(kind: PieceKind, cells: [Cell])
+    case hardDropped(block: Block, from: [Cell], to: [Cell])
+    case locked(block: Block, cells: [Cell])
+    /// Full rows (2D) or layers (3D), by height.
     case linesCleared(rows: [Int], blocks: [ClearedBlock])
     /// Zen mode topped out: these bottom rows are being removed instead of ending the game.
     case stackTrimmed(rows: [Int], blocks: [ClearedBlock])
@@ -35,7 +47,7 @@ public enum GameEvent: Sendable, Equatable {
 
 /// Guideline Tetris rules: SRS rotation, 7-bag, hold, ghost, lock delay with move reset, DAS/ARR,
 /// T-spins, combos, back-to-back and perfect clears, played under a `GameMode`.
-public struct Game: Sendable {
+public struct Game: PlayableGame {
     public static let width = 10
     public static let visibleHeight = 20
     public static let height = 40
@@ -49,6 +61,7 @@ public struct Game: Sendable {
     static let zenRescueHeight = 10
 
     public let mode: GameMode
+    public var ruleset: Ruleset { Ruleset(mode: mode) }
     /// `board[y][x]`, row 0 at the bottom.
     public internal(set) var board: [[Block?]]
     public internal(set) var active: ActivePiece?
@@ -97,8 +110,6 @@ public struct Game: Sendable {
     }
 
     // MARK: - Queries
-
-    public var isFinished: Bool { outcome != nil }
 
     public var clearProgress: Double { min(clearTimer / Game.clearDuration, 1) }
 
@@ -156,6 +167,8 @@ public struct Game: Sendable {
             rotate(by: -1)
         case .hold:
             hold()
+        case .forward, .backward, .rotate:
+            break
         }
     }
 
@@ -361,7 +374,7 @@ public struct Game: Sendable {
         active = piece
         if distance > 0 { lastRotationKick = nil }
         score += distance * 2
-        events.append(.hardDropped(kind: piece.kind, from: start, to: piece.cells))
+        events.append(.hardDropped(block: .piece(piece.kind), from: start, to: piece.cells))
         lock()
     }
 
@@ -383,7 +396,7 @@ public struct Game: Sendable {
         }
         active = nil
         canHold = true
-        events.append(.locked(kind: piece.kind, cells: cells))
+        events.append(.locked(block: .piece(piece.kind), cells: cells))
 
         if cells.allSatisfy({ $0.y >= Game.visibleHeight }) {
             topOut(pending: nil)
