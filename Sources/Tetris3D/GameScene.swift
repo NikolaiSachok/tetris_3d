@@ -112,7 +112,7 @@ struct GameScene {
         // Shake in the screen plane: x and up, which is -z when looking down into the pit.
         let wobble = SIMD2(sin(time * 31) + sin(time * 19) * 0.5, cos(time * 27) + sin(time * 13) * 0.5) * s * 0.12
         let screenUp = SIMD3<Float>(0, cos(stage.tip * .pi / 2), -sin(stage.tip * .pi / 2))
-        return SIMD3(wobble.x, 0, 0) + screenUp * wobble.y * (stage.dimension == .three ? stage.pitScale : 1)
+        return SIMD3(wobble.x, 0, 0) + screenUp * wobble.y * stage.hudScale
     }
 
     // MARK: - Positions

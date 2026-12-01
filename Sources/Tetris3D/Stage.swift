@@ -5,11 +5,11 @@ import TetrisCore
 /// The playfield box, camera and light, blended between the 2D board and the 3D pit seen from above.
 ///
 /// Switching dimension plays one continuous move: the board extrudes into a box, takes the pit's proportions and
-/// the camera tips over it to look straight down. Going back plays the same move in reverse. Changing the pit size
-/// morphs the box. Game content is hidden until the stage settles.
+/// the camera tips over it to look straight down. Everything shown is a function of `blend`, so going back plays exactly
+/// the same move in reverse. Changing the pit size morphs the box. Game content is hidden until the stage settles.
 struct Stage {
     /// Seconds for a full 2D ↔ 3D move.
-    static let transitionDuration: Float = 2.0
+    static let transitionDuration: Float = 0.5
     /// Half-width of the visible frame in HUD units, so the side columns fit.
     static let hudHalfWidth2D: Float = 14.4
     static let hudHalfWidth3D: Float = 16.6
@@ -68,9 +68,9 @@ struct Stage {
         depth = Stage.approach(depth, Float(pit.depth), dt: dt)
     }
 
-    /// Eased move that lands exactly on its target.
+    /// Eased move that lands exactly on its target, in about as long as the 2D ↔ 3D move.
     private static func approach(_ value: Float, _ target: Float, dt: Float) -> Float {
-        let next = value + (target - value) * (1 - exp(-dt * 5))
+        let next = value + (target - value) * (1 - exp(-dt * 12))
         return abs(target - next) < 0.002 ? target : next
     }
 
@@ -246,14 +246,18 @@ struct Stage {
     // MARK: - HUD
 
     /// World point for a position in HUD units: on the 2D board plane, or on the 3D rim plane, which the top-down
-    /// camera sees face on, so HUD units map to it by a plain scale.
+    /// camera sees face on, so HUD units map to it by a plain scale. Mid-move it glides between the two with the camera.
     func world(hud point: SIMD2<Float>) -> SIMD3<Float> {
-        guard dimension == .three else { return SIMD3(point, 0) }
-        return SIMD3(point.x * pitScale, pitTop, -(point.y - Stage.hudCentreY) * pitScale)
+        let flat = SIMD3(point, 0)
+        let pit = SIMD3(point.x * pitScale, pitTop, -(point.y - Stage.hudCentreY) * pitScale)
+        return .mix(flat, pit, tip)
     }
 
     /// Where the side columns sit, in HUD units.
-    var columnX: Float { dimension == .three ? 12.6 : 9.6 }
+    var columnX: Float { mix(9.6, 12.6, tip) }
+
+    /// World units per HUD unit, on the plane the HUD maps to.
+    var hudScale: Float { mix(1, pitScale, tip) }
 }
 
 func smootherstep(_ a: Float, _ b: Float, _ x: Float) -> Float {

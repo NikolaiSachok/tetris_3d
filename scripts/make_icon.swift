@@ -31,7 +31,9 @@ func render(pixels: Int) -> Data {
     let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
     let tilePath = squircle(tile, radius: 185)
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 30, color: NSColor.black.withAlphaComponent(0.5).cgColor)
+    // Shadow offset and blur are in device pixels; the CTM does not scale them.
+    ctx.setShadow(offset: CGSize(width: 0, height: -12 * scale), blur: 30 * scale,
+                  color: NSColor.black.withAlphaComponent(0.5).cgColor)
     ctx.addPath(tilePath)
     ctx.setFillColor(NSColor.black.cgColor)
     ctx.fillPath()
